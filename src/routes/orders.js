@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../knex');
 const { requireAuth } = require('../middleware/auth');
+const { v4: uuidv4 } = require('uuid');           
 
 const router = express.Router();
 
@@ -37,13 +38,16 @@ router.post('/', requireAuth, async (req, res, next) => {
       }
     }
 
-    // Create order
-    const [order] = await trx('orders').insert({
+    // Create order with an app-generated UUID
+    const orderId = uuidv4();
+    await trx('orders').insert({
+      id: orderId,
       customer_id: req.user.id,
       status: 'NEW',
       total: 0
-    }).returning('*');
+    });
 
+    // Insert lines (each with its own UUID)
     let total = 0;
     for (const it of items) {
       const p = byId.get(it.productId);
@@ -52,7 +56,8 @@ router.post('/', requireAuth, async (req, res, next) => {
       total += lineTotal;
 
       await trx('order_lines').insert({
-        order_id: order.id,
+        id: uuidv4(),             // generate id for the line
+        order_id: orderId,
         product_id: p.id,
         quantity: it.quantity,
         unit_price: unit,
@@ -63,10 +68,10 @@ router.post('/', requireAuth, async (req, res, next) => {
       byId.set(p.id, { ...p, stock: p.stock - it.quantity });
     }
 
-    await trx('orders').where({ id: order.id }).update({ total: +total.toFixed(2) });
+    await trx('orders').where({ id: orderId }).update({ total: +total.toFixed(2) });
     await trx.commit();
 
-    const expanded = await expand(order.id);
+    const expanded = await expand(orderId);
     res.status(201).json(expanded);
   } catch (e) {
     try { await trx.rollback(); } catch (_) {}

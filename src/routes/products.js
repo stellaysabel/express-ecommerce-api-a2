@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../knex');
+const { v4: uuidv4 } = require('uuid'); 
 
 const router = express.Router();
 
@@ -27,9 +28,14 @@ router.post('/', async (req, res, next) => {
     if (!name || !sku || typeof price !== 'number') {
       return res.status(400).json({ error: 'name, sku, and numeric price are required' });
     }
+
+    // Generate UUID for new product
+    const id = uuidv4();
+
     const [product] = await db('products')
-      .insert({ name, sku, price, stock, description })
+      .insert({ id, name, sku, price, stock, description })
       .returning('*');
+
     res.status(201).json(product);
   } catch (e) {
     if (e.code === '23505') { // unique_violation

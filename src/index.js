@@ -1,4 +1,5 @@
 require('dotenv').config();
+const { requireAuth } = require('./middleware/auth');
 const express = require('express');
 const morgan = require('morgan');
 const cors = require('cors');
@@ -7,7 +8,11 @@ const helmet = require('helmet');
 const productsRouter = require('./routes/products');
 const customersRouter = require('./routes/customers');
 const ordersRouter = require('./routes/orders');
+const s3Router = require('./routes/s3');
 const db = require('./knex');
+const cognitoRouter = require('./routes/cognito');
+const { requireCognitoAuth } = require('./middleware/cognitoAuth');
+const jobsRouter = require('./routes/jobs');
 
 const PORT = process.env.PORT || 3000;
 
@@ -28,7 +33,10 @@ app.get('/health', async (req, res) => {
 
 app.use('/api/products', productsRouter);
 app.use('/api/customers', customersRouter);
-app.use('/api/orders', ordersRouter);
+app.use('/api/orders', requireCognitoAuth, ordersRouter);
+app.use('/api/s3', requireCognitoAuth, s3Router);
+app.use('/api/cognito', cognitoRouter);
+app.use('/api/jobs', jobsRouter);
 
 // Create a route to load test GET /api/products list multiple times
 app.get('/api/load-test/products', async (req, res) => {
@@ -58,6 +66,6 @@ app.use((err, req, res, next) => {
   res.status(err.status || 500).json({ error: err.message || 'Server error' });
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log(`API listening on http://0.0.0.0:${PORT}`);
 });
